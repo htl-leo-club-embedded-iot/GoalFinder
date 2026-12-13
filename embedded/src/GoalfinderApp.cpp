@@ -202,15 +202,17 @@ void GoalFinderApp::TaskDetection(void *pvParameters) {
     unsigned long lastTimerTick = 0;
     while (app->loop) {
         if (app->IsDetecting()) {
-            app->UpdateSettings();
-            app->DetectHit();
-            app->ProcessAnnouncement();
-
+            // The tick runs before ProcessAnnouncement() so the miss of a timeout that ends the
+            // game is still announced; detection is switched off once the game has stopped.
             unsigned long now = millis();
             if (now - lastTimerTick >= 1000) {
                 lastTimerTick = now;
-                GameManager::GetInstance()->TickTimer();
+                app->OnGameTick();
             }
+
+            app->UpdateSettings();
+            app->DetectHit();
+            app->ProcessAnnouncement();
         }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
@@ -390,6 +392,21 @@ void GoalFinderApp::ProcessAnnouncement() {
             break;
     }
     announcement = Announcement::None;
+}
+
+void GoalFinderApp::OnGameTick() {
+    TimerTick tick = GameManager::GetInstance()->TickTimer();
+
+    if (tick == TimerTick::EXPIRED) {
+        // Reset detection like a regular miss, otherwise a ball still in flight would be
+        // credited to the next player. AnnounceMiss() broadcasts the new game state.
+        lastHitTime = millis();
+        lastShookTime = 0;
+        state = IDLE;
+        AnnounceMiss();
+    } else if (tick == TimerTick::COUNTED_DOWN) {
+        webSocket.BroadcastGameState();
+    }
 }
 
 void GoalFinderApp::AnnounceHit() {

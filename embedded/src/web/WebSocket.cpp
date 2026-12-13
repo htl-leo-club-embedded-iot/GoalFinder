@@ -684,13 +684,9 @@ bool GFWebSocket::SavePlayerSets(JsonObject data) {
     return result;
 }
 
-void GFWebSocket::HandleGetGameSession(uint8_t clientId) {
-    JsonDocument doc;
-    doc["type"] = "game_state";
-    JsonObject data = doc["data"].to<JsonObject>();
-
+void GFWebSocket::FillGameSession(JsonObject data) {
     GameSession* session = GameManager::GetInstance()->GetSession();
-    Settings* settings = Settings::GetInstance();
+    PlayerSet* playerSets = Settings::GetInstance()->GetPlayerSets();
 
     data["isRunning"] = session->isRunning;
     data["mode"] = ModeToKey(session->mode);
@@ -704,13 +700,22 @@ void GFWebSocket::HandleGetGameSession(uint8_t clientId) {
     data["maxRounds"] = session->maxRounds;
 
     JsonArray playersArr = data["players"].to<JsonArray>();
-    PlayerSet* playerSets = settings->GetPlayerSets();
     for (int i = 0; i < session->playerCount; i++) {
         JsonObject playerObj = playersArr.add<JsonObject>();
         playerObj["name"] = playerSets[session->activePlayerSetIndex].players[i];
         playerObj["hits"] = session->entries[i].hit;
         playerObj["misses"] = session->entries[i].miss;
     }
+}
+
+void GFWebSocket::HandleGetGameSession(uint8_t clientId) {
+    JsonDocument doc;
+    doc["type"] = "game_state";
+    JsonObject data = doc["data"].to<JsonObject>();
+
+    Settings* settings = Settings::GetInstance();
+
+    FillGameSession(data);
 
     GamePreset (*presets)[Settings::PRESETS_PER_MODE] = settings->GetGamePresets();
     JsonObject presetsObj = data["presets"].to<JsonObject>();
@@ -746,28 +751,7 @@ void GFWebSocket::BroadcastGameState() {
     doc["type"] = "game_state";
     JsonObject data = doc["data"].to<JsonObject>();
 
-    GameSession* session = GameManager::GetInstance()->GetSession();
-    Settings* settings = Settings::GetInstance();
-
-    data["isRunning"] = session->isRunning;
-    data["mode"] = ModeToKey(session->mode);
-    data["presetIndex"] = session->activePresetIndex;
-    data["playerSetIndex"] = session->activePlayerSetIndex;
-    data["currentPlayer"] = session->currentPlayerIndex;
-    data["playerCount"] = session->playerCount;
-    data["timer"] = session->timer;
-    data["timePerTurn"] = session->timePerTurn;
-    data["currentRound"] = session->currentRound;
-    data["maxRounds"] = session->maxRounds;
-
-    JsonArray playersArr = data["players"].to<JsonArray>();
-    PlayerSet* playerSets = settings->GetPlayerSets();
-    for (int i = 0; i < session->playerCount; i++) {
-        JsonObject playerObj = playersArr.add<JsonObject>();
-        playerObj["name"] = playerSets[session->activePlayerSetIndex].players[i];
-        playerObj["hits"] = session->entries[i].hit;
-        playerObj["misses"] = session->entries[i].miss;
-    }
+    FillGameSession(data);
 
     SendJsonToAll(doc);
 }

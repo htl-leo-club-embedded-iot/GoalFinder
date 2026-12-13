@@ -79,10 +79,13 @@ void GameManager::AdvanceTurn() {
     _session.timer = _session.timePerTurn;
 }
 
-void GameManager::TickTimer() {
-    if (!_session.isRunning || _session.timer <= 0) return;
-    _session.timer--;
-    if (_session.timer <= 0) {
-        RecordMiss(_session.currentPlayerIndex);
+TimerTick GameManager::TickTimer() {
+    TimerTick result = TimerTick::NONE;
+
+    if (_session.isRunning && _session.timer > 0) {
+        _session.timer--;
+        result = (_session.timer > 0) ? TimerTick::COUNTED_DOWN : TimerTick::EXPIRED;
     }
+
+    return result;
 }
