@@ -307,7 +307,7 @@ Source: `WebSocket.cpp:880`. Status: current.
 
 ### identify
 
-Declare the client role. Only the role `"hub"` is currently recognised; identifying as a hub requires prior authentication and sets the client source type to `"hub"`.
+Declare the client role. Only the role `"hub"` is currently recognized; identifying as a hub requires prior authentication and sets the client source type to `"hub"`.
 
 Request:
 
@@ -330,7 +330,7 @@ Example response (success):
 }
 ```
 
-Example response (unrecognised role):
+Example response (unrecognized role):
 
 ```json
 {
@@ -355,7 +355,7 @@ Source: `WebSocket.cpp:968`. Status: current (hub groundwork).
 
 ### game_get
 
-Request a full snapshot of the device-owned game. The `data` object contains the session state (`isRunning`, `mode`, `presetIndex`, `playerSetIndex`, `currentPlayer`, `playerCount`, `timer`, `timePerTurn`, `currentRound`, `maxRounds`), per-player scores (`players`), and the complete configuration (`presets`, `playerSets`).
+Request a full snapshot of the device-owned game. The `data` object contains the session state (`isRunning`, `mode`, `presetIndex`, `playerSetIndex`, `currentPlayer`, `playerCount`, `timer`, `timePerTurn`, `currentRound`, `maxRounds`), per-player scores (`players`), and the complete configuration (`presets`, `playerSets`). This is the only message that carries the configuration; the `game_state` pushes contain the session and `players` only.
 
 Request:
 
@@ -419,7 +419,7 @@ Example response:
 }
 ```
 
-Source: `WebSocket.cpp:687`. Status: current (device-hosted game).
+Source: `WebSocket.cpp:711`. Status: current (device-hosted game).
 
 ### game_set
 
@@ -493,7 +493,7 @@ Request (save player sets):
 }
 ```
 
-Response: `game_ack` with `success` and optional `error`. On success a `game_state` broadcast follows.
+Response: `game_ack` with `success` and optional `error`. On success a `game_state` broadcast follows. It contains the session only, not the saved `presets` or `playerSets`, so call `game_get` after `save_presets` or `save_player_sets` to read the saved configuration back.
 
 Example response (success):
 
@@ -541,7 +541,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:357`). Status: removed.
 
@@ -577,7 +577,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:362`). Status: removed.
 
@@ -593,7 +593,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:641`). Status: removed.
 
@@ -609,7 +609,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:650`). Status: removed.
 
@@ -619,7 +619,7 @@ These messages are not triggered by a request; the device sends them on its own.
 
 ### event
 
-Sent on every sensor detection. `event` is either `"hit"` or `"miss"`. This is transitional: it previously served as the web app's scoring input, but scores are now authoritative in `game_state`, so the event is informational only.
+Sent on every sensor detection, and when a turn timer expires (reported as `"miss"`). `event` is either `"hit"` or `"miss"`. A `game_state` push follows each event. This is transitional: it previously served as the web app's scoring input, but scores are now authoritative in `game_state`, so the event is informational only.
 
 ```json
 {
@@ -633,7 +633,19 @@ Source: `WebSocket.cpp:268`.
 
 ### game_state
 
-Broadcast after a session change. The document is identical in shape to the `game_get` response.
+Pushed to all connected clients whenever the game session changes. The device owns the game and its timer, so clients render directly from this message and must not simulate a countdown, turn order or score locally.
+
+A `game_state` is pushed:
+
+| Trigger | Details |
+|---|---|
+| `game_set` succeeded | Start, stop, `save_presets` and `save_player_sets`. |
+| A hit or miss is detected | Follows the `event` push. |
+| Every second while a turn countdown runs | `timer` has decreased by one. Not pushed while no game is running, or in modes without a turn timer (`timePerTurn` is `0`, e.g. free play). |
+| A turn timer expires | Counted as a miss for the current player, exactly like a detected miss: the miss sound and LED play, an `event` of `"miss"` is pushed, then `game_state` follows with the updated scores, `currentPlayer`, `currentRound` and the reset `timer`. |
+| A game ends | After the last round of a board hits game, whether the last turn was a hit, a miss or a timeout. `isRunning` is `false`. |
+
+The push contains the session fields and `players` only. In contrast to the `game_get` response it does **not** contain `presets` and `playerSets`: at up to one message per second, the configuration is left out to keep the push small. Clients read the configuration with `game_get`, keep it, and read it again after saving (the push that follows a save does not contain the saved configuration).
 
 ```json
 {
@@ -654,38 +666,12 @@ Broadcast after a session change. The document is identical in shape to the `gam
       { "name": "Anna", "hits": 2, "misses": 0 },
       { "name": "Ben", "hits": 1, "misses": 1 },
       { "name": "Cleo", "hits": 0, "misses": 0 }
-    ],
-    "presets": {
-      "free_play": [
-        { "name": "Free Play 1", "rounds": 0, "timePerTurn": 0 },
-        { "name": "Free Play 2", "rounds": 0, "timePerTurn": 0 },
-        { "name": "Free Play 3", "rounds": 0, "timePerTurn": 0 },
-        { "name": "Free Play 4", "rounds": 0, "timePerTurn": 0 }
-      ],
-      "timed_shots": [
-        { "name": "Timed 1", "rounds": 0, "timePerTurn": 60 },
-        { "name": "Timed 2", "rounds": 0, "timePerTurn": 90 },
-        { "name": "Timed 3", "rounds": 0, "timePerTurn": 120 },
-        { "name": "Timed 4", "rounds": 0, "timePerTurn": 180 }
-      ],
-      "board_hits": [
-        { "name": "Board 1", "rounds": 3, "timePerTurn": 60 },
-        { "name": "Board 2", "rounds": 5, "timePerTurn": 60 },
-        { "name": "Board 3", "rounds": 10, "timePerTurn": 60 },
-        { "name": "Board 4", "rounds": 15, "timePerTurn": 60 }
-      ]
-    },
-    "playerSets": [
-      {
-        "name": "Set A",
-        "players": ["Anna", "Ben", "Cleo"]
-      }
     ]
   }
 }
 ```
 
-Source: `WebSocket.cpp:744`.
+Source: `WebSocket.cpp:749`, session fields shared with `game_get` in `WebSocket.cpp:687`. Triggered from `GoalfinderApp.cpp` (`OnGameTick`, `AnnounceHit`, `AnnounceMiss`) and `WebSocket.cpp:520` (`game_set`).
 
 ### log
 

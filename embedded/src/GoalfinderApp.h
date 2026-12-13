@@ -205,6 +205,15 @@ private:
     void OnShotDetected();
 
     /**
+     * Advances the game timer by one second and publishes the result.
+     *
+     * Called once per second from TaskDetection while detecting. A running turn
+     * countdown is broadcast to all WebSocket clients. When it expires, the turn
+     * is announced as a miss (sound, LED, `miss` event, game state broadcast).
+     */
+    void OnGameTick();
+
+    /**
      * Triggers a "hit" announcement: random hit sound clip, WebSocket push,
      * and post-hit cooldown to prevent double-triggering.
      */

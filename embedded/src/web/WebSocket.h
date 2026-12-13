@@ -50,7 +50,14 @@ public:
     /** Send a miss event to all connected clients */
     void SendMissEvent();
 
-    /** Broadcast the current game state to all connected clients */
+    /**
+     * Broadcast the current game session to all connected clients.
+     *
+     * Sent on every session change: game start/stop, each hit or miss, every second
+     * while a turn countdown runs, and a turn timeout. Contains the session and
+     * player scores only; the (larger) presets and player sets are only part of the
+     * `game_get` response, so this stays cheap at one message per second.
+     */
     void BroadcastGameState();
 
     /** Send a websocket relaid log message */
@@ -121,6 +128,9 @@ private:
     void HandleIdentify(uint8_t clientId, JsonDocument& doc);
     void HandleSetGameSession(uint8_t clientId, JsonDocument& doc);
     void HandleGetGameSession(uint8_t clientId);
+
+    /** Write the session fields and player scores shared by `game_get` and the broadcast. */
+    void FillGameSession(JsonObject data);
     bool SaveGamePresets(JsonObject data);
     bool SavePlayerSets(JsonObject data);
 };
