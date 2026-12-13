@@ -307,7 +307,7 @@ Source: `WebSocket.cpp:880`. Status: current.
 
 ### identify
 
-Declare the client role. Only the role `"hub"` is currently recognised; identifying as a hub requires prior authentication and sets the client source type to `"hub"`.
+Declare the client role. Only the role `"hub"` is currently recognized; identifying as a hub requires prior authentication and sets the client source type to `"hub"`.
 
 Request:
 
@@ -330,7 +330,7 @@ Example response (success):
 }
 ```
 
-Example response (unrecognised role):
+Example response (unrecognized role):
 
 ```json
 {
@@ -541,7 +541,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:357`). Status: removed.
 
@@ -577,7 +577,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:362`). Status: removed.
 
@@ -593,7 +593,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:641`). Status: removed.
 
@@ -609,7 +609,7 @@ Request:
 }
 ```
 
-Response: `error` with `permission_denied`; the message type is no longer recognised.
+Response: `error` with `permission_denied`; the message type is no longer recognized.
 
 Source: removed (was `WebSocket.cpp:650`). Status: removed.
 
