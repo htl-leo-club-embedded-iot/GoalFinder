@@ -9,6 +9,7 @@ All messages are JSON objects carrying a `type` field. Every response and every 
 - Current: message is part of the active protocol.
 - Outdated: leftover from the previous architecture in which the web app owned the game logic. The device now owns the game (see `GamePreset`, `PlayerSet`, `GameSession`, `GameManager`). Outdated messages are planned for removal as part of the legacy cleanup.
 - Removed: legacy message that has been deleted from the device. Sending it now yields an `error` response with `permission_denied`.
+- Planned: specified here but not yet implemented in the firmware. The linked issue tracks the implementation. Until then the device rejects a planned `game_set` action with `game_ack` and the error `invalid_action`, and a planned field is missing from the payload.
 
 ## Access Model
 
@@ -357,6 +358,8 @@ Source: `WebSocket.cpp:968`. Status: current (hub groundwork).
 
 Request a full snapshot of the device-owned game. The `data` object contains the session state (`isRunning`, `mode`, `presetIndex`, `playerSetIndex`, `currentPlayer`, `playerCount`, `timer`, `timePerTurn`, `currentRound`, `maxRounds`), per-player scores (`players`), and the complete configuration (`presets`, `playerSets`). This is the only message that carries the configuration; the `game_state` pushes contain the session and `players` only.
 
+Planned (#254): the session state also carries `isPaused` (see [`game_set` pause and resume](#pause-and-resume-planned)). It is `true` only while a running game is paused, and `false` whenever no game is running.
+
 Request:
 
 ```json
@@ -423,7 +426,7 @@ Source: `WebSocket.cpp:711`. Status: current (device-hosted game).
 
 ### game_set
 
-Drive the device-owned game session. The action is one of `start`, `stop`, `save_presets`, or `save_player_sets`.
+Drive the device-owned game session. The action is one of `start`, `stop`, `save_presets`, or `save_player_sets`. The actions `pause`, `resume` (#254) and `adjust_score` (#253) are planned; see [pause and resume](#pause-and-resume-planned) and [adjust_score](#adjust_score-planned) below.
 
 - Starting requires a `mode` key (`free_play`, `timed_shots`, or `board_hits`) plus preset and player set indices; indices are validated against the device configuration.
 - `save_presets` replaces the presets for one or more modes. The `presets` object uses the same shape as the `game_state` document; only modes whose array is present are written. Names are truncated to 16 characters and arrays to `Settings::PRESETS_PER_MODE` entries.
@@ -528,6 +531,83 @@ Example response (out of range):
 ```
 
 Source: `WebSocket.cpp:520`. Status: current (device-hosted game).
+
+#### Pause and resume (Planned)
+
+Interrupt a running game without losing its scores, and continue it later. Tracked by #254.
+
+- `pause` is accepted only while `isRunning` is `true` and `isPaused` is `false`.
+- While paused:
+  - `isRunning` stays `true` and `isPaused` is `true`.
+  - Detection and sound are off, so shots are neither detected nor counted.
+  - The turn timer is frozen. No `game_state` is pushed by the timer, and no timeout miss can occur.
+  - `adjust_score` is still accepted.
+- `resume` is accepted only while `isPaused` is `true`. It turns detection and sound back on, like `start` does. The current player continues with the remaining `timer`, which is not reset.
+- `stop` is accepted while paused and also clears `isPaused`. `start` while paused begins a new session with `isPaused` set to `false`.
+
+Request (pause):
+
+```json
+{
+  "type": "game_set",
+  "data": {
+    "action": "pause"
+  }
+}
+```
+
+Request (resume):
+
+```json
+{
+  "type": "game_set",
+  "data": {
+    "action": "resume"
+  }
+}
+```
+
+Response: `game_ack` as for every `game_set` action. On success a `game_state` broadcast follows with the updated `isPaused`. Calling `pause` when no game is running or the game is already paused, or calling `resume` when the game is not paused, fails with `invalid_state`.
+
+Example response (invalid state):
+
+```json
+{
+  "type": "game_ack",
+  "success": false,
+  "error": "invalid_state",
+  "sourceType": "wa-auth"
+}
+```
+
+Status: planned (#254).
+
+#### adjust_score (Planned)
+
+Correct the hit and miss counters of one player, for example after a wrong or missed detection. Tracked by #253.
+
+- `playerIndex` addresses the player inside the session, using the same index as the `players` array of `game_state`. It must be lower than `playerCount`.
+- `hits` and `misses` are signed deltas. Both are optional and default to `0`, but at least one of them must be non-zero. The resulting counters are clamped to `0..255`.
+- Accepted while a game is running, while it is paused, and after it has stopped, so the final scores can still be corrected.
+- It is a pure correction. `currentPlayer`, `currentRound` and `timer` do not change, no sound or LED feedback is played, no `event` is pushed, and it never ends a board hits game.
+
+Request:
+
+```json
+{
+  "type": "game_set",
+  "data": {
+    "action": "adjust_score",
+    "playerIndex": 1,
+    "hits": -1,
+    "misses": 1
+  }
+}
+```
+
+Response: `game_ack` as for every `game_set` action. On success a `game_state` broadcast follows with the corrected `players`. A missing or non-integer `playerIndex`, or deltas that are missing or both `0`, fail with `invalid_parameters`. A `playerIndex` of `playerCount` or higher fails with `out_of_range`.
+
+Status: planned (#253).
 
 ### get_game (Removed)
 
@@ -639,13 +719,15 @@ A `game_state` is pushed:
 
 | Trigger | Details |
 |---|---|
-| `game_set` succeeded | Start, stop, `save_presets` and `save_player_sets`. |
+| `game_set` succeeded | Start, stop, `save_presets` and `save_player_sets`. Planned: `pause`, `resume` (#254) and `adjust_score` (#253). |
 | A hit or miss is detected | Follows the `event` push. |
-| Every second while a turn countdown runs | `timer` has decreased by one. Not pushed while no game is running, or in modes without a turn timer (`timePerTurn` is `0`, e.g. free play). |
+| Every second while a turn countdown runs | `timer` has decreased by one. Not pushed while no game is running, in modes without a turn timer (`timePerTurn` is `0`, e.g. free play), or (planned, #254) while the game is paused. |
 | A turn timer expires | Counted as a miss for the current player, exactly like a detected miss: the miss sound and LED play, an `event` of `"miss"` is pushed, then `game_state` follows with the updated scores, `currentPlayer`, `currentRound` and the reset `timer`. |
 | A game ends | After the last round of a board hits game, whether the last turn was a hit, a miss or a timeout. `isRunning` is `false`. |
 
 The push contains the session fields and `players` only. In contrast to the `game_get` response it does **not** contain `presets` and `playerSets`: at up to one message per second, the configuration is left out to keep the push small. Clients read the configuration with `game_get`, keep it, and read it again after saving (the push that follows a save does not contain the saved configuration).
+
+Planned (#254): the session fields also include `isPaused`, as described for `game_get`.
 
 ```json
 {
@@ -714,3 +796,13 @@ The following legacy messages were removed from the device; sending them yields 
 | `stop` | `game_set` (`action: stop`) |
 
 The `event` hit/miss push remains current, but its role changes from scoring input to notification.
+
+## Summary of Planned Additions
+
+The following protocol additions are specified above but not yet implemented in the firmware.
+
+| Addition | Purpose | Issue |
+|---|---|---|
+| `game_set` `pause` / `resume` | Interrupt and continue a running game without losing scores | #254 |
+| `isPaused` in `game_get` / `game_state` | Report whether the running game is paused | #254 |
+| `game_set` `adjust_score` | Correct a player's hits and misses | #253 |
