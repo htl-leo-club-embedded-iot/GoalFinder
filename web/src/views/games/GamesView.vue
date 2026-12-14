@@ -4,26 +4,14 @@ import Container from "@/components/Container.vue";
 import ToggleButton from "@/components/ToggleButton.vue";
 import ReorderIcon from "@/components/icons/ReorderIcon.vue";
 import GameCard from "@/views/games/components/GameCard.vue";
+import { GAME_MODES } from "@/views/games/gameModes";
 import { useFavouritesStore } from "@/stores/favourites";
-
-interface GameData {
-  title: string
-  description: string
-  to: string
-  gameName: string
-}
-
-const games: GameData[] = [
-  { title: "games.shot_challenge", description: "games.shot_challenge_desc", to: "/games/shot-challenge", gameName: "shot-challenge" },
-  { title: "games.timed_shots_challenge", description: "games.timed_shots_challenge_desc", to: "/games/timed-shots-challenge", gameName: "timed-shots-challenge" },
-  { title: "games.free_play", description: "games.free_play_desc", to: "/games/free-play", gameName: "free-play" },
-]
 
 const dragMode = ref(false)
 const favouritesStore = useFavouritesStore()
 
 const sortedGames = computed(() => {
-  const lookup = new Map(games.map((g) => [g.gameName, g]))
+  const lookup = new Map(GAME_MODES.map((g) => [g.gameName, g]))
   return favouritesStore.sortedGameNames.map((name) => lookup.get(name)!).filter(Boolean)
 })
 </script>
@@ -40,9 +28,9 @@ const sortedGames = computed(() => {
       <GameCard
         v-for="game in sortedGames"
         :key="game.gameName"
-        :title="game.title"
-        :description="game.description"
-        :to="game.to"
+        :title="game.titleKey"
+        :description="game.descriptionKey"
+        :to="game.route"
         :game-name="game.gameName"
         :drag-mode="dragMode"
       />

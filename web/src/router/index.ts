@@ -45,14 +45,14 @@ const router = createRouter({
       component: () => import('@/views/games/GamesView.vue'),
     },
     {
-      path: "/games/shot-challenge",
-      name: "shot-challenge",
-      component: () => import('@/views/games/ShotChallengeView.vue')
+      path: "/games/timed-shots",
+      name: "timed-shots",
+      component: () => import('@/views/games/TimedShotsView.vue')
     },
     {
-      path: "/games/timed-shots-challenge",
-      name: "timed_shots-challenge",
-      component: () => import('@/views/games/TimedShotsChallengeView.vue')
+      path: "/games/board-hits",
+      name: "board-hits",
+      component: () => import('@/views/games/BoardHitsView.vue')
     },
     {
       path: "/games/free-play",

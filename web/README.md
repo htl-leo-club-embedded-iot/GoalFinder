@@ -80,21 +80,21 @@ npm run build
     │   │       └── WifiOffIcon.vue
     │   ├── models/          # TypeScript models for data structures
     │   │   ├── game.ts
-    │   │   ├── player.ts
     │   │   └── team.ts
     │   ├── router/          # Vue Router configuration
     │   │   └── index.ts
     │   ├── stores/          # Pinia stores for state management
-    │   │   ├── games.ts
+    │   │   ├── gameSession.ts
     │   │   └── settings.ts
     │   └── views/           # Vue components for application views
     │       ├── AboutView.vue
     │       ├── HomeView.vue
     │       ├── NotFoundView.vue
     │       ├── Games/       # Game-related views
+    │       │   ├── BoardHitsView.vue
+    │       │   ├── FreePlay.vue
     │       │   ├── GamesView.vue
-    │       │   ├── ShotChallengeView.vue
-    │       │   └── TimedShotsChallengeView.vue
+    │       │   └── TimedShotsView.vue
     │       └── Settings/    # Settings-related views
     │           ├── AudioSettingsView.vue
     │           ├── DevicesSettingsView.vue

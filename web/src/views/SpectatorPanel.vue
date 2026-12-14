@@ -1,52 +1,31 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from "vue";
+/**
+ * SpectatorPanel - Read-only view of the device-owned game for spectators.
+ *
+ * Shows the total hits and misses of the current (or last) game as reported by the device,
+ * so a refresh shows the same numbers. Reading the game needs no authentication.
+ *
+ * @component
+ */
+import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useI18n } from "vue-i18n";
-import { useWebSocketStore } from "@/stores/websocket";
-import type { EventCallback } from "@/stores/websocket";
+import { useGameSessionStore } from "@/stores/gameSession";
 import Card from "@/components/Card.vue";
 import HomeIcon from "@/components/icons/HomeIcon.vue";
 
 const route = useRoute();
 const router = useRouter();
-const { t } = useI18n();
-const wsStore = useWebSocketStore();
-
-const hits = ref(0);
-const misses = ref(0);
-
-const hasActivity = computed(() => hits.value > 0 || misses.value > 0);
+const game = useGameSessionStore();
 
 const origin = computed(() => {
   const o = route.query.origin;
   return o === "app" ? "app" : "auth";
 });
 
-let hitHandler: EventCallback | null = null;
-let missHandler: EventCallback | null = null;
-
 function goHome() {
   const path = origin.value === "app" ? "/" : "/auth";
   router.push(path);
 }
-
-onMounted(() => {
-  hitHandler = () => { hits.value++; };
-  missHandler = () => { misses.value++; };
-  wsStore.on("hit", hitHandler);
-  wsStore.on("miss", missHandler);
-});
-
-onUnmounted(() => {
-  if (hitHandler) {
-    wsStore.off("hit", hitHandler);
-    hitHandler = null;
-  }
-  if (missHandler) {
-    wsStore.off("miss", missHandler);
-    missHandler = null;
-  }
-});
 </script>
 
 <template>
@@ -62,13 +41,14 @@ onUnmounted(() => {
         <div class="score-container">
           <div class="score-item">
             <span class="score-label">{{ $t("word.hits") }}</span>
-            <span class="score-value hits">{{ hits }}</span>
+            <span class="score-value hits">{{ game.totalHits }}</span>
           </div>
           <div class="score-item">
             <span class="score-label">{{ $t("word.misses") }}</span>
-            <span class="score-value misses">{{ misses }}</span>
+            <span class="score-value misses">{{ game.totalMisses }}</span>
           </div>
         </div>
+        <p v-if="!game.isRunning" class="no-game">{{ $t("spectator.no_game") }}</p>
       </Card>
     </div>
   </div>
@@ -146,6 +126,12 @@ onUnmounted(() => {
 .score-value {
   font-size: 3rem;
   font-weight: bold;
+}
+
+.no-game {
+  text-align: center;
+  opacity: 0.8;
+  margin: 0 0 1rem 0;
 }
 
 @media (max-width: 768px) {

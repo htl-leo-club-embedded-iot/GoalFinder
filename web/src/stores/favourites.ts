@@ -3,18 +3,29 @@ import { ref, computed } from "vue"
 
 const FAV_KEY = "favourites"
 const ORDER_KEY = "gameOrder"
-const DEFAULT_ORDER = ["shot-challenge", "timed-shots-challenge", "free-play"]
+const DEFAULT_ORDER = ["timed-shots", "board-hits", "free-play"]
+// Game names saved before the game modes were renamed (#250). Without converting them, the
+// renamed games would disappear from the games list for users with a saved order.
+const LEGACY_GAME_NAMES: Readonly<Record<string, string>> = {
+  "shot-challenge": "timed-shots",
+  "timed-shots-challenge": "board-hits",
+}
+
+function migrateGameName(name: string): string {
+  return LEGACY_GAME_NAMES[name] ?? name
+}
 
 export const useFavouritesStore = defineStore("favourites", () => {
   const favourites = ref<Set<string>>(loadSet(FAV_KEY))
   const gameOrder = ref<string[]>(loadOrder())
+  persist()
 
   function loadSet(key: string): Set<string> {
     let result = new Set<string>()
     try {
       const stored = localStorage.getItem(key)
       if (stored) {
-        result = new Set(JSON.parse(stored) as string[])
+        result = new Set((JSON.parse(stored) as string[]).map(migrateGameName))
       }
     } catch {
       // ignore parse errors
@@ -27,7 +38,7 @@ export const useFavouritesStore = defineStore("favourites", () => {
     try {
       const stored = localStorage.getItem(ORDER_KEY)
       if (stored) {
-        result = JSON.parse(stored) as string[]
+        result = (JSON.parse(stored) as string[]).map(migrateGameName)
       }
     } catch {
       // ignore parse errors

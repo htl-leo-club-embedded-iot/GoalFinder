@@ -14,32 +14,15 @@
  * ===============================================================================
  */
 
-export class Player {
-    private readonly _name: string;
-    private _hits: number = 0;
-    private _misses: number = 0;
+<script setup lang="ts">
+/**
+ * BoardHitsView - Game view of the device mode `board_hits`.
+ *
+ * @component
+ */
+import GameSessionPanel from "@/views/games/components/GameSessionPanel.vue";
+</script>
 
-    constructor(name: string) {
-        this._name = name;
-    }
-
-    get name() {
-        return this._name;
-    }
-
-    get hits() {
-        return this._hits;
-    }
-
-    get misses() {
-        return this._misses;
-    }
-
-    public addHit() {
-        this._hits++;
-    }
-
-    public addMiss() {
-        this._misses++;
-    }
-}
+<template>
+  <GameSessionPanel mode="board_hits" />
+</template>

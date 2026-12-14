@@ -44,7 +44,7 @@ async function authenticate() {
 
   try {
     const passwordHash = sha256(password.value);
-    const result = await wsStore.sendAuth(passwordHash);
+    const result = await wsStore.authenticate(passwordHash);
 
     if (result.success) {
       sessionStorage.setItem('authenticated', 'true');

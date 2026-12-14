@@ -21,12 +21,16 @@ import Modal from "@/components/Modal.vue";
 import Button from "@/components/Button.vue";
 import {useSettingsStore} from "@/stores/settings";
 import {useWebSocketStore} from "@/stores/websocket";
+import {useGameSessionStore} from "@/stores/gameSession";
 import {onMounted, onUnmounted, ref, computed, watch} from "vue";
 import {useRouter, useRoute} from "vue-router";
 import {useI18n} from "vue-i18n";
 
 const settingsStore = useSettingsStore();
 const wsStore = useWebSocketStore();
+// Created on every page, not only in the game views, so a game owner reclaims ownership
+// after a refresh before the device releases it.
+useGameSessionStore();
 const connectionModal = ref<InstanceType<typeof Modal> | null>(null);
 const router = useRouter();
 const route = useRoute();
@@ -87,11 +91,17 @@ const stopWatcher = watch(() => wsStore.isConnected, (connected) => {
   }
 });
 
+function onAuthLost(): void {
+  sessionStorage.removeItem('authenticated');
+  router.replace('/auth');
+}
+
 onMounted(() => {
   applySavedAccentColor();
   applySavedTheme();
   applySavedLanguage();
 
+  wsStore.on('auth_lost', onAuthLost);
   wsStore.connect();
   settingsStore.getSettings();
 
@@ -104,6 +114,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopWatcher();
+  wsStore.off('auth_lost', onAuthLost);
   wsStore.disconnect();
 });
 

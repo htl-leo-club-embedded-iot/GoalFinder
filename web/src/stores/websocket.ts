@@ -15,10 +15,28 @@
  */
 
 import { defineStore } from "pinia";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { sha256 } from "js-sha256";
+
+import type { GameAck, GameSetRequest, GameSnapshot } from "@/models/game";
+
 import { encryptIfAvailable } from "../utils/crypto";
 
 export type EventCallback = (data?: any) => void;
+
+/**
+ * Rejection reason of a request the device answered with an `error` message.
+ *
+ * @param {string} code - Error code sent by the device, e.g. `permission_denied`
+ */
+export class DeviceError extends Error {
+    public readonly code: string;
+
+    constructor(code: string) {
+        super(code);
+        this.code = code;
+    }
+}
 
 export const useWebSocketStore = defineStore("websocket", () => {
     let ws: WebSocket | null = null;
@@ -37,6 +55,7 @@ export const useWebSocketStore = defineStore("websocket", () => {
     const WS_CONNECT_TIMEOUT_IP_MS = 1400;
     const WS_DNS_FALLBACK_MS = 1200;
     const WS_LAST_URL_STORAGE_KEY = "goalfinder.ws.lastUrl";
+    const AUTH_HASH_STORAGE_KEY = "goalfinder.auth.passwordHash";
 
     // Keys that have to be sent encrypted
     const SENSITIVE_SEND_KEYS = new Set([
@@ -56,12 +75,14 @@ export const useWebSocketStore = defineStore("websocket", () => {
     const isConnected = ref(false);
     const isAuthRequired = ref<boolean | null>(null);
     const currentSourceType = ref<string>("wa-no-auth");
+    const isWriteAuthorized = computed(() => currentSourceType.value !== "wa-no-auth");
 
     const eventListeners = new Map<string, Set<EventCallback>>();
 
     type MessageHandler = (msg: any) => void;
     type MessageMatcher = (msg: any) => boolean;
     type PendingHandler = {
+        requestType: string;
         handler: MessageHandler;
         matcher?: MessageMatcher;
         reject?: (error: Error) => void;
@@ -270,21 +291,23 @@ export const useWebSocketStore = defineStore("websocket", () => {
         }
 
         socket.onopen = () => {
-            if (!isCurrentAttempt()) {
+            if (isCurrentAttempt()) {
+                opened = true;
+                clearConnectTimeout();
+                clearDnsFallbackTimer();
+                // The device keeps authentication per connection, so a new socket starts
+                // unauthenticated even if the previous one was authenticated.
+                currentSourceType.value = "wa-no-auth";
+                isConnected.value = true;
+                reconnectAttempts = 0;
+                rememberWsUrl(wsUrl);
+                ws = socket;
+
+                console.log(`[WS] Connected: ${wsUrl}`);
+                send({ type: "is_auth" });
+            } else {
                 socket.close();
-                return;
             }
-
-            opened = true;
-            clearConnectTimeout();
-            clearDnsFallbackTimer();
-            isConnected.value = true;
-            reconnectAttempts = 0;
-            rememberWsUrl(wsUrl);
-            ws = socket;
-
-            console.log(`[WS] Connected: ${wsUrl}`);
-            send({ type: "is_auth" });
         };
 
         socket.onclose = () => {
@@ -425,46 +448,89 @@ export const useWebSocketStore = defineStore("websocket", () => {
         }, delay);
     }
 
-    function handleMessage(raw: string): void {
-        let msg: any;
+    function parseMessage(raw: string): any {
+        let msg: any = null;
         try {
             msg = JSON.parse(raw);
         } catch {
             console.warn("[WS] Invalid JSON:", raw);
-            return;
         }
+        return msg;
+    }
 
-        const type = msg.type as string;
-        if (!type) return;
-
-        if (msg.sourceType) {
-            currentSourceType.value = msg.sourceType;
-        }
-
-        if (type === "event" && msg.event) {
-            emit(msg.event);
-        }
-
-        if (type === "is_auth_result") {
-            isAuthRequired.value = msg.isPasswordProtected ?? false;
-        }
-
-        if (type === "connected") {
-            emit("connected");
-        }
-
-        // Dispatch to pending response handlers
+    function resolvePendingResponse(type: string, msg: any): void {
         const handlers = pendingHandlers.get(type);
         if (handlers && handlers.length > 0) {
-            const matchedIndex = handlers.findIndex((entry) => !entry.matcher || entry.matcher(msg));
+            const matchedIndex = handlers.findIndex(
+                (entry) => !entry.matcher || entry.matcher(msg),
+            );
             if (matchedIndex >= 0) {
                 const [entry] = handlers.splice(matchedIndex, 1);
                 if (handlers.length === 0) pendingHandlers.delete(type);
                 entry.handler(msg);
             }
         }
+    }
 
-        emit(type, msg);
+    /**
+     * Rejects the oldest request of the given type that still waits for its response.
+     *
+     * The device answers a denied request with an `error` message instead of the expected
+     * response type, so without this the request would only fail after its timeout.
+     *
+     * @param {unknown} requestType - `messageType` echoed by the device
+     * @param {unknown} errorCode - `error` sent by the device, e.g. `permission_denied`
+     */
+    function rejectPendingRequest(requestType: unknown, errorCode: unknown): void {
+        let isRejected = false;
+
+        pendingHandlers.forEach((handlers, responseType) => {
+            const index = isRejected
+                ? -1
+                : handlers.findIndex((entry) => entry.requestType === requestType);
+            if (index >= 0) {
+                const [entry] = handlers.splice(index, 1);
+                if (handlers.length === 0) pendingHandlers.delete(responseType);
+                if (entry.timeoutId) {
+                    clearTimeout(entry.timeoutId);
+                    entry.timeoutId = null;
+                }
+                entry.reject?.(new DeviceError(String(errorCode ?? "error")));
+                entry.reject = undefined;
+                isRejected = true;
+            }
+        });
+    }
+
+    function handleMessage(raw: string): void {
+        const msg = parseMessage(raw);
+        const type = typeof msg?.type === "string" ? msg.type : "";
+
+        if (type !== "") {
+            if (msg.sourceType) {
+                currentSourceType.value = msg.sourceType;
+            }
+
+            if (type === "event" && msg.event) {
+                emit(msg.event);
+            }
+
+            if (type === "is_auth_result") {
+                isAuthRequired.value = msg.isPasswordProtected ?? false;
+                authenticateAutomatically();
+            }
+
+            if (type === "connected") {
+                emit("connected");
+            }
+
+            if (type === "error") {
+                rejectPendingRequest(msg.messageType, msg.error);
+            }
+
+            resolvePendingResponse(type, msg);
+            emit(type, msg);
+        }
     }
 
     function on(event: string, callback: EventCallback): void {
@@ -498,6 +564,7 @@ export const useWebSocketStore = defineStore("websocket", () => {
 
         return new Promise((resolve, reject) => {
             const pending: PendingHandler = {
+                requestType: String(data.type),
                 matcher,
                 handler: (msg: any) => {
                     if (pending.timeoutId) {
@@ -537,14 +604,6 @@ export const useWebSocketStore = defineStore("websocket", () => {
             .then((msg: any) => msg?.data ?? {});
     }
 
-    function sendStart(): void {
-        send({ type: "start" });
-    }
-
-    function sendStop(): void {
-        send({ type: "stop" });
-    }
-
     function sendGetSettings(): void {
         send({ type: "get_settings" });
     }
@@ -578,21 +637,36 @@ export const useWebSocketStore = defineStore("websocket", () => {
         );
     }
 
-    function sendGetGame(): void {
-        send({ type: "get_game" });
+    /**
+     * Requests the full game snapshot from the device (`game_get`).
+     *
+     * The response and the `game_state` broadcasts share one message type. Only the response
+     * carries the configuration, so the matcher skips broadcasts that arrive in between.
+     *
+     * @param {number} timeoutMs - Time to wait for the response
+     * @returns {Promise<GameSnapshot>} Session, scores and stored configuration
+     */
+    function loadGameSnapshot(timeoutMs = 5000): Promise<GameSnapshot> {
+        return sendAndWait(
+            { type: "game_get" },
+            "game_state",
+            timeoutMs,
+            (msg: any) => msg?.data?.playerSets !== undefined,
+        ).then((msg: any) => msg.data as GameSnapshot);
     }
 
-    async function getGame(timeoutMs = 5000): Promise<any> {
-        return sendAndWait({ type: "get_game" }, "game_state", timeoutMs)
-            .then((msg: any) => msg?.data ?? {});
-    }
-
-    function sendSetGame(data: Record<string, unknown>): void {
-        send({ type: "set_game", data });
-    }
-
-    async function setGame(data: Record<string, unknown>, timeoutMs = 5000): Promise<any> {
-        return sendAndWait({ type: "set_game", data }, "game_ack", timeoutMs);
+    /**
+     * Sends a `game_set` action and waits for its `game_ack`.
+     *
+     * @param {GameSetRequest} request - The action and its parameters
+     * @param {number} timeoutMs - Time to wait for the acknowledgement
+     * @returns {Promise<GameAck>} The acknowledgement, also when `success` is false
+     * @throws {DeviceError} The device rejected the request, e.g. `permission_denied`
+     * @throws {Error} No acknowledgement arrived in time
+     */
+    function setGameAndWait(request: GameSetRequest, timeoutMs = 5000): Promise<GameAck> {
+        return sendAndWait({ type: "game_set", data: request }, "game_ack", timeoutMs)
+            .then((msg: any) => msg as GameAck);
     }
 
     function sendRestart(): void {
@@ -603,8 +677,87 @@ export const useWebSocketStore = defineStore("websocket", () => {
         send({ type: "factory_reset" });
     }
 
-    async function sendAuth(passwordHash: string): Promise<any> {
-        return sendAndWait({ type: "auth", passwordHash }, "auth_result");
+    function readAuthHash(): string | null {
+        let hash: string | null = null;
+        try {
+            hash = sessionStorage.getItem(AUTH_HASH_STORAGE_KEY);
+        } catch {
+            // Ignore storage access issues (private browsing / restricted contexts).
+        }
+        return hash;
+    }
+
+    function storeAuthHash(hash: string): void {
+        try {
+            sessionStorage.setItem(AUTH_HASH_STORAGE_KEY, hash);
+        } catch {
+            // Ignore storage access issues (private browsing / restricted contexts).
+        }
+    }
+
+    function removeAuthHash(): void {
+        try {
+            sessionStorage.removeItem(AUTH_HASH_STORAGE_KEY);
+        } catch {
+            // Ignore storage access issues (private browsing / restricted contexts).
+        }
+    }
+
+    /**
+     * Authenticates the current connection as `wa-auth`.
+     *
+     * On a password protected device the hash is kept in `sessionStorage`, so the connection
+     * can be authenticated again after a reconnect or a page refresh. This is an interim
+     * solution: the stored hash is password-equivalent. The process is reviewed in #257.
+     * Emits `authenticated` on success.
+     *
+     * @param {string} passwordHash - SHA-256 hex hash of the device password
+     * @returns {Promise<any>} The `auth_result` message
+     */
+    async function authenticate(passwordHash: string): Promise<any> {
+        const result = await sendAndWait({ type: "auth", passwordHash }, "auth_result");
+
+        if (result?.success) {
+            if (isAuthRequired.value === true) {
+                storeAuthHash(passwordHash);
+            }
+            emit("authenticated");
+        }
+
+        return result;
+    }
+
+    /**
+     * Authenticates a new connection without user interaction.
+     *
+     * A device without a password accepts the hash of the empty password. A password protected
+     * device gets the hash stored after the last successful login. If the device rejects the
+     * stored hash (for example because the password changed), the hash is dropped and
+     * `auth_lost` is emitted so the app can show the login page again.
+     */
+    function authenticateAutomatically(): void {
+        const storedHash = readAuthHash();
+        let passwordHash: string | null = null;
+
+        if (isAuthRequired.value === false) {
+            passwordHash = sha256("");
+        } else if (storedHash !== null) {
+            passwordHash = storedHash;
+        }
+
+        if (passwordHash !== null) {
+            authenticate(passwordHash)
+                .then((result: any) => {
+                    const isRejected = !result?.success && !result?.timeout;
+                    if (isRejected && isAuthRequired.value === true) {
+                        removeAuthHash();
+                        emit("auth_lost");
+                    }
+                })
+                .catch((error: unknown) => {
+                    console.warn("[WS] Automatic authentication failed:", error);
+                });
+        }
     }
 
     function sendPing(): void {
@@ -647,6 +800,7 @@ export const useWebSocketStore = defineStore("websocket", () => {
         isConnected,
         isAuthRequired,
         currentSourceType,
+        isWriteAuthorized,
         connect,
         disconnect,
         on,
@@ -654,18 +808,14 @@ export const useWebSocketStore = defineStore("websocket", () => {
         send,
         sendAndWait,
         loadSettings,
-        sendStart,
-        sendStop,
         sendGetSettings,
         sendSetSetting,
         setSettingAndWait,
-        sendGetGame,
-        getGame,
-        sendSetGame,
-        setGame,
+        loadGameSnapshot,
+        setGameAndWait,
         sendRestart,
         sendFactoryReset,
-        sendAuth,
+        authenticate,
         sendPing,
         sendIdentify,
         waitForAuthStatus,
