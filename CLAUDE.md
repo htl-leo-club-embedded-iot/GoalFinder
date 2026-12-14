@@ -37,6 +37,14 @@ Since we are working on embedded systems here, it is crucial to have proper huma
 
 For every prompt the user sends, please add a recommended commit message at the end.
 
+Do not attribute yourself.
+
+### GitHub
+
+#### Issues
+
+When creating a GitHub issue, keep it simple. Only describe what the expected behavior is and how it shall be implemented. No bullshit. Not longer than it needs to be.
+
 ## Skill Categories
 
 ### Coding Style (`skills/coding-style/skill.md`)
