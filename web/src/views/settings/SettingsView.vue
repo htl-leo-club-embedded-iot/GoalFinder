@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import Page from "@/components/Page.vue";
+import Button from "@/components/Button.vue";
 import VolumeUpIcon from "@/components/icons/VolumeUpIcon.vue";
 import InfoCircleIcon from "@/components/icons/InfoCircleIcon.vue";
 import LightbulbIcon from "@/components/icons/LightbulbIcon.vue";
@@ -39,6 +40,10 @@ onMounted(() => {
       <RouterLink class="settings-link" to="/settings/detection"><div><CrosshairIcon/> {{ $t("settings.detection") }}</div></RouterLink>
       <RouterLink class="settings-link" to="/settings/connection"><div><WifiIcon/> {{ $t("settings.connection_short") }}</div></RouterLink>
       <RouterLink class="settings-link" to="/settings/system"><div><InfoCircleIcon/> {{ $t("settings.system") }}</div></RouterLink>
+    </div>
+    <div v-if="settings.saveError" class="save-error" role="alert">
+      <span>{{ $t(settings.saveError) }}</span>
+      <Button type="button" @click="settings.saveError = ''">{{ $t("word.close") }}</Button>
     </div>
     <div id="settings-content">
       <RouterView/>
@@ -70,6 +75,16 @@ onMounted(() => {
     #settings-nav {
       justify-content: center;
     }
+  }
+
+  .save-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    color: #E53935;
+    text-align: center;
   }
 
   .settings-link :hover {

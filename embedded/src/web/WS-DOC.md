@@ -218,6 +218,10 @@ Request with password field:
 
 Response: `setting_ack` with `key` and the applied `value`. Password fields and `extNWEnterpriseClientPrivateKey` do not echo the value back. An unknown `key` produces no response at all.
 
+A rejected password is not stored, and `setting_ack` carries an `error`: `invalid_password` (not 8-63 bytes after trimming) or `decryption_failed` (the `RSA:` value does not match the device key).
+
+`extNWEnterpriseClientPrivateKey` is sent unencrypted, because it is longer than RSA-OAEP can encrypt.
+
 Example response:
 
 ```json

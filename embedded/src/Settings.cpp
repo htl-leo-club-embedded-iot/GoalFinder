@@ -341,40 +341,48 @@ String Settings::GetDevicePassword() {
 	return store.IsKey(keyDevicePassword) ? store.GetString(keyDevicePassword, defaultDevicePassword) : defaultDevicePassword;
 }
 
-void Settings::SetDevicePassword(String devicePassword) {
+bool Settings::SetDevicePassword(String devicePassword) {
 	devicePassword.trim();
+	bool isAccepted = true;
 
 	if(devicePassword.isEmpty()) {
 		if (store.IsKey(keyDevicePassword)) {
 			store.Remove(keyDevicePassword);
 			SetModified();
 		}
-	} else if (devicePassword.length() >= 8 && devicePassword.length() < 63) {
+	} else if (devicePassword.length() >= 8 && devicePassword.length() <= 63) {
 		store.PutString(keyDevicePassword, devicePassword);
 		SetModified();
 	} else {
 		Logger::Log("Settings", Logger::LogLevel::WARN, "Ignoring invalid device password length. Expected 8-63 characters.");
+		isAccepted = false;
 	}
+
+	return isAccepted;
 }
 
 String Settings::GetWifiPassword() {
 	return store.IsKey(keyWifiPassword) ? store.GetString(keyWifiPassword, defaultWifiPassword) : defaultWifiPassword;
 }
 
-void Settings::SetWifiPassword(String wifiPassword) {
+bool Settings::SetWifiPassword(String wifiPassword) {
 	wifiPassword.trim();
+	bool isAccepted = true;
 
 	if(wifiPassword.isEmpty()) {
 		if (store.IsKey(keyWifiPassword)) {
 			store.Remove(keyWifiPassword);
 			SetModified();
 		}
-	} else if (wifiPassword.length() >= 8 && wifiPassword.length() < 63) {
+	} else if (wifiPassword.length() >= 8 && wifiPassword.length() <= 63) {
 		store.PutString(keyWifiPassword, wifiPassword);
 		SetModified();		
 	} else {
 		Logger::Log("Settings", Logger::LogLevel::WARN, "Ignoring invalid WiFi password length. Expected 8-63 characters.");
+		isAccepted = false;
 	}
+
+	return isAccepted;
 }
 
 int Settings::GetVibrationSensorSensitivity() {
@@ -491,8 +499,9 @@ String Settings::GetExternalNW_PWD() {
 	return store.IsKey(keyExternalNW_PWD) ? store.GetString(keyExternalNW_PWD, defaultExternalNW_PWD) : defaultExternalNW_PWD;
 }
 
-void Settings::SetExternalNW_PWD(String pwd) {
+bool Settings::SetExternalNW_PWD(String pwd) {
 	pwd.trim();
+	bool isAccepted = true;
 
 	if(pwd.isEmpty())
 	{
@@ -500,12 +509,15 @@ void Settings::SetExternalNW_PWD(String pwd) {
 			store.Remove(keyExternalNW_PWD);
 			SetModified();
 		}
-	} else if (pwd.length() >= 8 && pwd.length() < 64) {
+	} else if (pwd.length() >= 8 && pwd.length() <= 63) {
 		store.PutString(keyExternalNW_PWD, pwd);
 		SetModified();
 	} else {
 		Logger::Log("Settings", Logger::LogLevel::WARN, "Ignoring invalid WiFi password length. Expected 8-63 characters.");
+		isAccepted = false;
 	}
+
+	return isAccepted;
 }
 
 String Settings::GetDeviceIpAddress() {
@@ -634,8 +646,9 @@ String Settings::GetExternalNW_EnterprisePassword() {
 		: defaultExternalNW_EnterprisePassword;
 }
 
-void Settings::SetExternalNW_EnterprisePassword(String password) {
+bool Settings::SetExternalNW_EnterprisePassword(String password) {
 	password.trim();
+	bool isAccepted = true;
 
 	if(password.isEmpty())
 	{
@@ -643,12 +656,15 @@ void Settings::SetExternalNW_EnterprisePassword(String password) {
 			store.Remove(keyExternalNW_EnterprisePassword);
 			SetModified();
 		}
-	} else if (password.length() >= 8 && password.length() < 64) {
+	} else if (password.length() >= 8 && password.length() <= 63) {
 		store.PutString(keyExternalNW_EnterprisePassword, password);
 		SetModified();
 	} else {
 		Logger::Log("Settings", Logger::LogLevel::WARN, "Ignoring invalid enterprise password length. Expected 8-63 characters.");
+		isAccepted = false;
 	}
+
+	return isAccepted;
 }
 
 String Settings::GetExternalNW_EnterprisePhase2Method() {

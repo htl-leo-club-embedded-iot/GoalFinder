@@ -97,17 +97,15 @@ export async function encryptWithDevicePublicKey(plaintext: string): Promise<str
 }
 
 /**
- * Encrypts plaintext when possible, prefixing the payload with "RSA:".
- * Falls back to plaintext to avoid blocking UI updates.
+ * Encrypts a secret for the device, prefixing the payload with "RSA:".
+ *
+ * There is deliberately no plain text fallback.
+ *
+ * @param {string} plaintext - Secret to encrypt
+ * @returns {Promise<string>} Prefixed, base64 encoded ciphertext
+ * @throws {Error} The secret could not be encrypted
  */
-export async function encryptIfAvailable(plaintext: string): Promise<string> {
-    let result = plaintext;
-    try {
-        const b64 = await encryptWithDevicePublicKey(plaintext);
-        result = `RSA:${b64}`;
-    } catch (err) {
-        // If encryption fails, return plaintext so UX is not blocked.
-        console.warn("encryptIfAvailable: failed to encrypt, sending plaintext", err);
-    }
-    return result;
+export async function encryptForDevice(plaintext: string): Promise<string> {
+    const encrypted = await encryptWithDevicePublicKey(plaintext);
+    return `RSA:${encrypted}`;
 }

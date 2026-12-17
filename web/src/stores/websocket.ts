@@ -20,7 +20,7 @@ import { sha256 } from "js-sha256";
 
 import type { GameAck, GameSetRequest, GameSnapshot } from "@/models/game";
 
-import { encryptIfAvailable } from "../utils/crypto";
+import { encryptForDevice } from "../utils/crypto";
 
 export type EventCallback = (data?: any) => void;
 
@@ -57,14 +57,14 @@ export const useWebSocketStore = defineStore("websocket", () => {
     const WS_LAST_URL_STORAGE_KEY = "goalfinder.ws.lastUrl";
     const AUTH_HASH_STORAGE_KEY = "goalfinder.auth.passwordHash";
 
-    // Keys that have to be sent encrypted
+    // Keys that have to be sent encrypted. extNWEnterpriseClientPrivateKey is missing on purpose:
+    // it is longer than RSA-OAEP can encrypt.
     const SENSITIVE_SEND_KEYS = new Set([
         "wifiPassword",
         "devicePassword",
         "extNWPWD",
         "externalNetworkPassword",
         "extNWEnterprisePassword",
-        "extNWEnterpriseClientPrivateKey",
     ]);
 
     const isSensitiveKeyForSend = (key: string): boolean => !!key && SENSITIVE_SEND_KEYS.has(key);        
@@ -608,26 +608,9 @@ export const useWebSocketStore = defineStore("websocket", () => {
         send({ type: "get_settings" });
     }
 
-    function sendSetSetting(key: string, value: any): void {
-        if (isSensitiveKeyForSend(key) && typeof value === "string") {
-            encryptIfAvailable(value)
-                .then((enc) => send({ type: "set_settings", key, value: enc }))
-                .catch(() => send({ type: "set_settings", key, value }));
-        } else {
-            send({ type: "set_settings", key, value });
-        }
-    }
-
     async function setSettingAndWait(key: string, value: any, timeoutMs = 5000): Promise<any> {
-        let sendValue = value;
-        if (isSensitiveKeyForSend(key) && typeof value === "string") {
-            try {
-                sendValue = await encryptIfAvailable(value);
-            } catch (e) {
-                console.warn("Failed to encrypt sensitive field, sending plaintext", e);
-                sendValue = value;
-            }
-        }
+        const isEncrypted = isSensitiveKeyForSend(key) && typeof value === "string";
+        const sendValue = isEncrypted ? await encryptForDevice(value) : value;
 
         return sendAndWait(
             { type: "set_settings", key, value: sendValue },
@@ -809,7 +792,6 @@ export const useWebSocketStore = defineStore("websocket", () => {
         sendAndWait,
         loadSettings,
         sendGetSettings,
-        sendSetSetting,
         setSettingAndWait,
         loadGameSnapshot,
         setGameAndWait,

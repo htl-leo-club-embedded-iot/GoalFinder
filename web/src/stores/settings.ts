@@ -28,6 +28,8 @@ export const useSettingsStore = defineStore("settings", () => {
     const enableDarkMode = ref(false);
     const isSoundEnabled = ref(false);
     let serverSnapshot: Record<string, any> = {};
+    /** Translation key of the last failed save, empty if there is none */
+    const saveError = ref("");
 
     //General
     const deviceName = ref("");
@@ -227,28 +229,45 @@ export const useSettingsStore = defineStore("settings", () => {
 
         const wsStore = useWebSocketStore();
         const currentSettings = getSettingsMap();
+        const changedKeys = Object.keys(currentSettings)
+            .filter((key) => currentSettings[key] !== serverSnapshot[key]);
+        let error = "";
 
-        for (const key of Object.keys(currentSettings)) {
-            if (currentSettings[key] !== serverSnapshot[key]) {
-                try {
-                    const ack = await wsStore.setSettingAndWait(key, currentSettings[key], 5000);
-                    if (SECRET_SETTING_KEYS.has(key)) {
-                        serverSnapshot[key] = currentSettings[key];
-                    } else {
-                        serverSnapshot[key] = ack?.value ?? currentSettings[key];
-                    }
-                } catch (err: any) {
-                    console.error(`[Settings] Failed to set '${key}':`, err);
+        if (changedKeys.length > 0) {
+            saveError.value = "";
+        }
+
+        for (const key of changedKeys) {
+            try {
+                const ack = await wsStore.setSettingAndWait(key, currentSettings[key], 5000);
+                if (ack?.error) {
+                    error = `settings.error_${ack.error}`;
+                } else if (SECRET_SETTING_KEYS.has(key)) {
+                    serverSnapshot[key] = currentSettings[key];
+                } else {
+                    serverSnapshot[key] = ack?.value ?? currentSettings[key];
                 }
+            } catch (err: unknown) {
+                console.error(`[Settings] Failed to set '${key}':`, err);
+                error = "settings.error_save_failed";
             }
+        }
+
+        if (error !== "") {
+            saveError.value = error;
+            // Show what the device really has instead of the rejected input
+            getSettings();
         }
     }
 
+    /** Saves pending changes and restarts the device, unless saving failed. */
     async function restartDevice(): Promise<void> {
         const wsStore = useWebSocketStore();
         if (saveTimeout) clearTimeout(saveTimeout);
         await syncChangedSettings();
-        wsStore.sendRestart();
+        if (saveError.value === "") {
+            wsStore.sendRestart();
+        }
     }
 
     function factoryResetDevice(): void {
@@ -342,6 +361,7 @@ export const useSettingsStore = defineStore("settings", () => {
     return {
         enableDarkMode,
         deviceName,
+        saveError,
         devicePassword,
         wifiPassword,
         isBluetoothEnabled,

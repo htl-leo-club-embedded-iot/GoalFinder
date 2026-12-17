@@ -346,6 +346,27 @@ GameMode KeyToMode(const char* key) {
 }
 }
 
+namespace {
+/**
+ * Decrypts a received password if needed and stores it.
+ *
+ * @return nullptr on success, otherwise the error code for `setting_ack`
+ */
+const char* StorePassword(const String& received, bool (Settings::*setter)(String)) {
+    const char* error = nullptr;
+    String password = received;
+    const bool isReadable = !received.startsWith("RSA:") || TryDecryptIfEncrypted(received, password);
+
+    if (!isReadable) {
+        error = "decryption_failed";
+    } else if (!(Settings::GetInstance()->*setter)(password)) {
+        error = "invalid_password";
+    }
+
+    return error;
+}
+}
+
 void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
     const char* key = doc["key"];
     if (key) {        
@@ -355,29 +376,18 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
         JsonDocument response;
         response["type"] = "setting_ack";
         response["key"] = key;
+        const char* error = nullptr;
         
         if (strcmp(key, "deviceName") == 0) {
             settings->SetDeviceName(doc["value"].as<String>());
             response["value"] = settings->GetDeviceName();
         } else if (strcmp(key, "wifiPassword") == 0) {
             if (!doc["value"].isNull()) {
-                String v = doc["value"].as<String>();
-                String dec;
-                if (TryDecryptIfEncrypted(v, dec)) {
-                    settings->SetWifiPassword(dec);
-                } else {
-                    settings->SetWifiPassword(v);
-                }
+                error = StorePassword(doc["value"].as<String>(), &Settings::SetWifiPassword);
             }
         } else if (strcmp(key, "devicePassword") == 0) {
             if (!doc["value"].isNull()) {
-                String v = doc["value"].as<String>();
-                String dec;
-                if (TryDecryptIfEncrypted(v, dec)) {
-                    settings->SetDevicePassword(dec);
-                } else {
-                    settings->SetDevicePassword(v);
-                }
+                error = StorePassword(doc["value"].as<String>(), &Settings::SetDevicePassword);
             }
         } else if (strcmp(key, "vibrationSensorSensitivity") == 0) {
             settings->SetVibrationSensorSensitivity(doc["value"].as<int>());
@@ -440,14 +450,8 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
             settings->SetExternalNW_DNSIP(doc["value"].as<String>());
             response["value"] = settings->GetExternalNW_DNSIP();
         } else if (strcmp(key, "extNWPWD") == 0) {
-            {
-                String v = doc["value"].as<String>();
-                String dec;
-                if (TryDecryptIfEncrypted(v, dec)) {
-                    settings->SetExternalNW_PWD(dec);
-                } else {
-                    settings->SetExternalNW_PWD(v);
-                }
+            if (!doc["value"].isNull()) {
+                error = StorePassword(doc["value"].as<String>(), &Settings::SetExternalNW_PWD);
             }
         } else if (strcmp(key, "extNWAuthMode") == 0) {
             settings->SetExternalNW_AuthMode(doc["value"].as<String>());
@@ -463,13 +467,7 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
             response["value"] = settings->GetExternalNW_EnterpriseAnonymousIdentity();
         } else if (strcmp(key, "extNWEnterprisePassword") == 0) {
             if (!doc["value"].isNull()) {
-                String v = doc["value"].as<String>();
-                String dec;
-                if (TryDecryptIfEncrypted(v, dec)) {
-                    settings->SetExternalNW_EnterprisePassword(dec);
-                } else {
-                    settings->SetExternalNW_EnterprisePassword(v);
-                }
+                error = StorePassword(doc["value"].as<String>(), &Settings::SetExternalNW_EnterprisePassword);
             }
         } else if (strcmp(key, "extNWEnterprisePhase2Method") == 0) {
             settings->SetExternalNW_EnterprisePhase2Method(doc["value"].as<String>());
@@ -502,7 +500,12 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
             return;
         }
 
-        Logger::Log("WebSocket", Logger::LogLevel::INFO, "Setting '%s' updated", key);
+        if (error) {
+            response["error"] = error;
+            Logger::Log("WebSocket", Logger::LogLevel::WARN, "Setting '%s' rejected: %s", key, error);
+        } else {
+            Logger::Log("WebSocket", Logger::LogLevel::INFO, "Setting '%s' updated", key);
+        }
         SendJson(clientId, response);
     }
 }

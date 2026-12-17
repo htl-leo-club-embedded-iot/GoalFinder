@@ -75,12 +75,12 @@ class Settings : public Singleton<Settings>
         /** Returns the configured device password. */
         String GetDevicePassword();
         /** Sets the device password. */
-        void SetDevicePassword(String devicePassword);
+        bool SetDevicePassword(String devicePassword);
         
         /** Returns the configured Wi-Fi password. */
         String GetWifiPassword();
         /** Sets the Wi-Fi password. */
-        void SetWifiPassword(String wifiPassword);
+        bool SetWifiPassword(String wifiPassword);
 
         /** Returns the vibration sensor sensitivity value. */
         int GetVibrationSensorSensitivity();
@@ -143,7 +143,7 @@ class Settings : public Singleton<Settings>
         /** Returns the external network password. */
         String GetExternalNW_PWD();
         /** Sets the external network password. */
-        void SetExternalNW_PWD(String pwd);
+        bool SetExternalNW_PWD(String pwd);
 
         /** Returns if DHCP is to be used for external networks */
         bool GetExternalNWE_UseDHCP();
@@ -193,7 +193,7 @@ class Settings : public Singleton<Settings>
         /** Returns the enterprise password for external network authentication. */
         String GetExternalNW_EnterprisePassword();
         /** Sets the enterprise password for external network authentication. */
-        void SetExternalNW_EnterprisePassword(String password);
+        bool SetExternalNW_EnterprisePassword(String password);
 
         /** Returns the enterprise phase 2 method for external network authentication. */
         String GetExternalNW_EnterprisePhase2Method();

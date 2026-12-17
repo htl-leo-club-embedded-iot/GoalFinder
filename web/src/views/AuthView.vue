@@ -34,7 +34,10 @@ const errorMessage = ref('');
 const isLoading = ref(false);
 
 async function authenticate() {
-  if (!password.value) {
+  // The device trims passwords before storing them
+  const trimmedPassword = password.value.trim();
+
+  if (!trimmedPassword) {
     errorMessage.value = t('auth.password_required');
     return;
   }
@@ -43,7 +46,7 @@ async function authenticate() {
   errorMessage.value = '';
 
   try {
-    const passwordHash = sha256(password.value);
+    const passwordHash = sha256(trimmedPassword);
     const result = await wsStore.authenticate(passwordHash);
 
     if (result.success) {
