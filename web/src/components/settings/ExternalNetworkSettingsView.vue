@@ -114,6 +114,7 @@ const enterprisePhase2MethodDraft = ref(PHASE2_AUTO);
 const enterpriseCaCertificateDraft = ref("");
 const enterpriseClientCertificateDraft = ref("");
 const enterpriseClientPrivateKeyDraft = ref("");
+const enterprisePrivateKeyStoredPresent = ref(false);
 
 const originalExternalSnapshot = ref<ExternalNetworkSnapshot>({
   useExternalNetwork: false,
@@ -281,6 +282,7 @@ function syncDraftsFromSettings(): void {
   enterpriseCaCertificateDraft.value = settings.externalNetworkEnterpriseCaCertificate;
   enterpriseClientCertificateDraft.value = settings.externalNetworkEnterpriseClientCertificate;
   enterpriseClientPrivateKeyDraft.value = settings.externalNetworkEnterpriseClientPrivateKey;
+  enterprisePrivateKeyStoredPresent.value = settings.externalNetworkEnterpriseClientPrivateKey !== "";
 }
 
 function updateOriginalSnapshots(): void {
@@ -319,6 +321,12 @@ function onEnterprisePasswordCommitted(): void {
 
 function onEnterprisePasswordCleared(): void {
   enterprisePasswordStoredPresent.value = false;
+  markNetworkSettingsEdited();
+}
+
+function onEnterprisePrivateKeyCleared(): void {
+  enterpriseClientPrivateKeyDraft.value = "";
+  enterprisePrivateKeyStoredPresent.value = false;
   markNetworkSettingsEdited();
 }
 
@@ -565,7 +573,10 @@ watch(
             v-show="showAdvancedEnterpriseOptionsEnabled"
             :label="$t('settings.enterprise_client_private_key')"
             :placeholder="$t('description.enterprise_client_private_key_description')"
+            :stored-value-present="enterprisePrivateKeyStoredPresent"
+            :remove-label="$t('settings.remove_private_key')"
             @change="markNetworkSettingsEdited"
+            @clear="onEnterprisePrivateKeyCleared"
           />
 
           <label class="enterprise-options-checkbox">

@@ -15,9 +15,14 @@
  */
 
 <script setup lang="ts">
+import Button from "@/components/Button.vue";
+
 /**
  * NetworkTextareaField renders multi-line network-related text input sections,
  * such as certificate and key content placeholders.
+ *
+ * The device never sends a stored secret, so with `storedValuePresent` the field only offers
+ * to remove it.
  */
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -25,15 +30,20 @@ const props = withDefaults(defineProps<{
   placeholder?: string;
   description?: string;
   rows?: number;
+  storedValuePresent?: boolean;
+  removeLabel?: string;
 }>(), {
   placeholder: "",
   description: "",
   rows: 4,
+  storedValuePresent: false,
+  removeLabel: "",
 });
 
 const emit = defineEmits<{
   "update:modelValue": [value: string];
   change: [];
+  clear: [];
 }>();
 
 function onTextareaInput(event: Event): void {
@@ -46,7 +56,16 @@ function onTextareaInput(event: Event): void {
 <template>
   <div class="textarea-field">
     <label>{{ label }}</label>
+    <Button
+      v-if="storedValuePresent"
+      class="remove-btn"
+      type="button"
+      @click="emit('clear')"
+    >
+      {{ removeLabel }}
+    </Button>
     <textarea
+      v-else
       :value="modelValue"
       :placeholder="placeholder"
       :rows="rows"
@@ -83,6 +102,10 @@ function onTextareaInput(event: Event): void {
 
 .textarea-field > textarea:focus {
   border-color: var(--accent-color);
+}
+
+.remove-btn {
+  margin: auto;
 }
 
 .field-description {

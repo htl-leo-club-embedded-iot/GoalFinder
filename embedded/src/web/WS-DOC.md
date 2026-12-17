@@ -130,7 +130,7 @@ Source: `WebSocket.cpp:867`. Status: current.
 
 ### get_settings
 
-Request the full device settings document. The `data` object contains device name and password flags, detection, audio, LED, advanced, external network, DNS, and firmware version fields.
+Request the full device settings document. The `data` object contains device name, flags for stored passwords and the client private key, detection, audio, LED, advanced, external network, DNS, and firmware version fields.
 
 Request:
 
@@ -185,7 +185,7 @@ Example response:
     "extNWEnterprisePhase2Method": "",
     "extNWEnterpriseCaCertificate": "",
     "extNWEnterpriseClientCertificate": "",
-    "extNWEnterpriseClientPrivateKey": ""
+    "extNWEnterpriseClientPrivateKeySet": false
   }
 }
 ```
@@ -216,7 +216,7 @@ Request with password field:
 }
 ```
 
-Response: `setting_ack` with `key` and the applied `value`. Password fields do not echo the value back. An unknown `key` produces no response at all.
+Response: `setting_ack` with `key` and the applied `value`. Password fields and `extNWEnterpriseClientPrivateKey` do not echo the value back. An unknown `key` produces no response at all.
 
 Example response:
 

@@ -19,7 +19,7 @@ import {ref} from "vue";
 import {useWebSocketStore} from "@/stores/websocket";
 
 const API_URL = "/api";
-const SECRET_SETTING_KEYS = new Set(["devicePassword", "wifiPassword", "extNWPWD", "extNWEnterprisePassword"]);
+const SECRET_SETTING_KEYS = new Set(["devicePassword", "wifiPassword", "extNWPWD", "extNWEnterprisePassword", "extNWEnterpriseClientPrivateKey"]);
 const SECRET_PRESENT_PLACEHOLDER = "***";
 
 export const useSettingsStore = defineStore("settings", () => {
@@ -134,6 +134,7 @@ export const useSettingsStore = defineStore("settings", () => {
         const hasDevicePassword = json["devicePasswordSet"] === true;
         const hasExternalNetworkPassword = json["extNWPasswordSet"] === true;
         const hasEnterprisePassword = json["extNWEnterprisePasswordSet"] === true;
+        const hasEnterprisePrivateKey = json["extNWEnterpriseClientPrivateKeySet"] === true;
 
         deviceName.value = json["deviceName"] ?? deviceName.value;
         if (Object.prototype.hasOwnProperty.call(json, "devicePassword")) {
@@ -189,7 +190,7 @@ export const useSettingsStore = defineStore("settings", () => {
         externalNetworkEnterprisePhase2Method.value = json["extNWEnterprisePhase2Method"] ?? externalNetworkEnterprisePhase2Method.value;
         externalNetworkEnterpriseCaCertificate.value = json["extNWEnterpriseCaCertificate"] ?? externalNetworkEnterpriseCaCertificate.value;
         externalNetworkEnterpriseClientCertificate.value = json["extNWEnterpriseClientCertificate"] ?? externalNetworkEnterpriseClientCertificate.value;
-        externalNetworkEnterpriseClientPrivateKey.value = json["extNWEnterpriseClientPrivateKey"] ?? externalNetworkEnterpriseClientPrivateKey.value;
+        externalNetworkEnterpriseClientPrivateKey.value = hasEnterprisePrivateKey ? SECRET_PRESENT_PLACEHOLDER : "";
 
         // Update LED mode string
         const ledModeMapping: { [key: number]: string } = {

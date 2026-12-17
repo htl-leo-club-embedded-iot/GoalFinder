@@ -317,7 +317,7 @@ void GFWebSocket::HandleGetSettings(uint8_t clientId) {
     data["extNWEnterprisePhase2Method"] = settings->GetExternalNW_EnterprisePhase2Method();
     data["extNWEnterpriseCaCertificate"] = settings->GetExternalNW_EnterpriseCaCertificate();
     data["extNWEnterpriseClientCertificate"] = settings->GetExternalNW_EnterpriseClientCertificate();
-    data["extNWEnterpriseClientPrivateKey"] = settings->GetExternalNW_EnterpriseClientPrivateKey();
+    data["extNWEnterpriseClientPrivateKeySet"] = !settings->GetExternalNW_EnterpriseClientPrivateKey().isEmpty();
 
     SendJson(clientId, doc);
 }
@@ -481,7 +481,7 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
             settings->SetExternalNW_EnterpriseClientCertificate(doc["value"].as<String>());
             response["value"] = settings->GetExternalNW_EnterpriseClientCertificate();
         } else if (strcmp(key, "extNWEnterpriseClientPrivateKey") == 0) {
-            {
+            if (!doc["value"].isNull()) {
                 String v = doc["value"].as<String>();
                 String dec;
                 if (TryDecryptIfEncrypted(v, dec)) {
@@ -489,7 +489,6 @@ void GFWebSocket::HandleSetSetting(uint8_t clientId, JsonDocument& doc) {
                 } else {
                     settings->SetExternalNW_EnterpriseClientPrivateKey(v);
                 }
-                response["value"] = settings->GetExternalNW_EnterpriseClientPrivateKey();
             }
         } else if (strcmp(key, "DNSEnabled") == 0) {
             settings->SetDNSEnabled(doc["value"].as<bool>());
