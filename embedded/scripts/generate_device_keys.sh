@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Generate a fresh RSA keypair and embed into firmware + web config
+# Embed the device RSA keypair into firmware + web config
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 embedded_dir="$(cd "$script_dir/.." && pwd)"
@@ -15,8 +15,12 @@ mkdir -p "$keys_dir"
 mkdir -p "$(dirname "$device_private_header")"
 mkdir -p "$(dirname "$web_public_ts")"
 
-echo "Generating device RSA keypair..."
-openssl genpkey -algorithm RSA -out "$private_pem" -pkeyopt rsa_keygen_bits:2048
+# This runs before every PlatformIO target, and the web app is built in a separate step. A new
+# keypair per run would leave both with keys that do not match. Delete $keys_dir to rotate.
+if [[ ! -s "$private_pem" ]]; then
+	echo "Generating device RSA keypair..."
+	openssl genpkey -algorithm RSA -out "$private_pem" -pkeyopt rsa_keygen_bits:2048
+ fi
 openssl rsa -pubout -in "$private_pem" -out "$public_pem"
 
 # Escape newlines for C string literal
